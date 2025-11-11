@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Politik Verstehen</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <style>
+        body { 
+            font-family: 'Inter', sans-serif; 
+            background-color: #f1f5f9;
+            overscroll-behavior-y: none; /* Verhindert "Bouncen" auf iOS */
+        }
+
+        /* --- 3D FLIP LOGIK --- */
+        .perspective-1000 { perspective: 1000px; }
+        .transform-style-3d { transform-style: preserve-3d; }
+        .backface-hidden { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+        .rotate-y-180 { transform: rotateY(180deg); }
+        
+        /* --- GRID STACK (Für dynamische Höhe) --- */
+        /* Vorder- und Rückseite liegen übereinander. Die Zelle wird so hoch wie die HÖHERE Seite. */
+        .card-stack { 
+            display: grid; 
+            grid-template-columns: 1fr; 
+            grid-template-rows: 1fr; 
+        }
+        .card-face { 
+            grid-column: 1; 
+            grid-row: 1; 
+            width: 100%; 
+            position: relative; /* Wichtig für Rendering */
+        }
+
+        /* --- UTILS --- */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        .fade-enter { animation: fadeIn 0.3s ease-out forwards; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* Tab Styles */
+        .tab-active { color: #2563eb; }
+        .tab-inactive { color: #94a3b8; }
+    </style>
+</head>
+<body class="h-screen flex flex-col text-slate-800 overflow-hidden">
+
+    <!-- OBERER BEREICH (Header) -->
+    <header class="bg-white z-20 px-5 py-4 flex justify-between items-center shadow-sm shrink-0">
+        <div>
+            <h1 class="text-xl font-black text-slate-800 tracking-tight">Politik<span class="text-blue-600">Check</span> 🇩🇪</h1>
+            <p id="header-sub" class="text-xs font-medium text-slate-400 uppercase tracking-wider mt-0.5">Klasse 8-9</p>
+        </div>
+        
+        <!-- Score Badge (Nur sichtbar im Quiz) -->
+        <div id="badge-quiz" class="hidden bg-yellow-100 text-yellow-700 px-3 py-1.5 rounded-full flex items-center gap-1.5 text-sm font-bold shadow-sm border border-yellow-200">
+            <i data-lucide="trophy" class="w-3.5 h-3.5"></i>
+            <span id="score-val">0</span>
+        </div>
+
+        <!-- Progress Badge (Nur sichtbar beim Lernen) -->
+        <div id="badge-learn" class="bg-slate-100 text-slate-600 px-3 py-1.5 rounded-full flex items-center gap-1.5 text-sm font-bold border border-slate-200">
+            <span id="learned-count">0</span>/<span id="total-count">0</span>
+        </div>
+    </header>
+
+    <!-- HAUPTBEREICH (Scrollbar) -->
+    <main class="flex-1 overflow-y-auto overflow-x-hidden relative w-full bg-slate-50" id="main-scroll">
+        
+        <!-- === SEITE 1: LERNEN (Karten) === -->
+        <div id="view-learn" class="p-4 pb-32 w-full max-w-md mx-auto fade-enter">
+            <div id="cards-container" class="space-y-6">
+                <!-- Karten werden hier per JS eingefügt -->
+            </div>
+            
+            <!-- "Alle gelernt" Screen (versteckt) -->
+            <div id="learn-success" class="hidden flex-col items-center justify-center text-center py-12">
+                <div class="text-6xl mb-4 animate-bounce">🎉</div>
+                <h2 class="text-2xl font-bold text-slate-800 mb-2">Klasse gemacht!</h2>
+                <p class="text-slate-500 mb-6">Du hast alle Karten für heute durch.</p>
+                <button onclick="resetCards()" class="bg-blue-600 text-white px-6 py-3 rounded-xl font-bold shadow-lg shadow-blue-200 hover:bg-blue-700 transition">
+                    Karten zurücksetzen
+                </button>
+            </div>
+        </div>
+
+        <!-- === SEITE 2: QUIZ === -->
+        <div id="view-quiz" class="hidden p-4 pb-32 w-full max-w-md mx-auto h-full flex flex-col justify-center fade-enter">
+            
+            <!-- 2a: Start -->
+            <div id="quiz-start" class="text-center">
+                <div class="inline-flex items-center justify-center w-20 h-20 bg-white rounded-3xl shadow-lg mb-6 text-blue-600">
+                    <i data-lucide="gamepad-2" class="w-10 h-10"></i>
+                </div>
+                <h2 class="text-3xl font-bold text-slate-900 mb-3">Wissenstest</h2>
+                <p class="text-slate-500 mb-8 leading-relaxed">10 Fragen querbeet durch das politische System Deutschlands. Bist du bereit?</p>
+                <button onclick="runQuiz()" class="w-full bg-blue-600 text-white py-4 rounded-2xl font-bold text-lg shadow-xl shadow-blue-100 active:scale-95 transition">
+                    Jetzt starten
+                </button>
+            </div>
+
+            <!-- 2b: Frage -->
+            <div id="quiz-question" class="hidden w-full">
+                <div class="flex justify-between text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">
+                    <span>Frage <span id="q-num">1</span>/10</span>
+                    <span>Quiz</span>
+                </div>
+                
+                <!-- Balken -->
+                <div class="h-1.5 w-full bg-slate-200 rounded-full mb-6 overflow-hidden">
+                    <div id="q-bar" class="h-full bg-blue-500 transition-all duration-500" style="width: 10%"></div>
+                </div>
+
+                <!-- Karte -->
+                <div class="bg-white p-6 rounded-2xl shadow-lg border border-slate-100 mb-4">
+                    <h3 id="q-txt" class="text-xl font-bold text-slate-800 leading-snug">Fragetext hier...</h3>
+                </div>
+
+                <!-- Antworten Container -->
+                <div id="q-options" class="space-y-3"></div>
+
+                <!-- Feedback Box -->
+                <div id="q-feedback" class="hidden mt-4 bg-white p-5 rounded-2xl shadow-lg border-2 border-blue-100 animate-fadeIn">
+                    <div id="fb-icon" class="text-lg font-bold mb-1 flex items-center gap-2"></div>
+                    <p id="fb-msg" class="text-slate-600 text-sm mb-4 leading-relaxed"></p>
+                    <button onclick="nextQ()" class="w-full bg-slate-900 text-white py-3 rounded-xl font-bold">Weiter</button>
+                </div>
+            </div>
+
+            <!-- 2c: Ergebnis -->
+            <div id="quiz-end" class="hidden text-center">
+                <div class="text-6xl mb-2">🏆</div>
+                <div class="text-5xl font-black text-slate-900 mb-1" id="end-score">0%</div>
+                <p class="text-slate-400 font-medium uppercase text-xs tracking-widest mb-8">Dein Ergebnis</p>
+                <p id="end-msg" class="text-lg text-slate-700 font-medium mb-8">Gut gemacht!</p>
+                <button onclick="runQuiz()" class="w-full bg-slate-200 text-slate-800 py-3 rounded-xl font-bold">Nochmal versuchen</button>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- UNTERER BEREICH (Navigation) -->
+    <nav class="bg-white border-t border-slate-200 h-20 flex justify-around items-center shrink-0 z-30 pb-1">
+        <button onclick="setTab('learn')" id="nav-learn" class="flex-1 h-full flex flex-col justify-center items-center gap-1 tab-active transition-colors">
+            <div class="p-1.5 rounded-lg">
+                <i data-lucide="layers" class="w-6 h-6"></i>
+            </div>
+            <span class="text-[10px] font-bold uppercase tracking-wide">Lernen</span>
+        </button>
+        
+        <button onclick="setTab('quiz')" id="nav-quiz" class="flex-1 h-full flex flex-col justify-center items-center gap-1 tab-inactive transition-colors">
+            <div class="p-1.5 rounded-lg">
+                <i data-lucide="check-circle-2" class="w-6 h-6"></i>
+            </div>
+            <span class="text-[10px] font-bold uppercase tracking-wide">Quiz</span>
+        </button>
+    </nav>
+
+    <script>
+        // ================= DATEN =================
+        
+        const cards = [
+            { cat: "Grundlagen", title: "Demokratie", q: "Was sind die Merkmale einer Demokratie?", a: "1. <b>Freie Wahlen</b> (Wir wählen, wen wir wollen)<br>2. <b>Meinungsfreiheit</b> (Kritik ist erlaubt)<br>3. <b>Gewaltenteilung</b> (Macht ist aufgeteilt)<br>4. <b>Mehrheitsprinzip</b> (Die Mehrheit entscheidet, aber Minderheiten werden geschützt).", color: "bg-blue-600" },
+            { cat: "Staat", title: "Staatsaufbau", q: "Die 5 Prinzipien (Grundgesetz)", a: "Deutschland ist eine:<br>1. <b>Republik</b> (Kein König)<br>2. <b>Demokratie</b> (Volk herrscht)<br>3. <b>Rechtsstaat</b> (Gesetze gelten für alle)<br>4. <b>Bundesstaat</b> (16 Bundesländer)<br>5. <b>Sozialstaat</b> (Hilfe für Schwache)", color: "bg-indigo-600" },
+            { cat: "Parteien", title: "Funktion", q: "Wozu sind Parteien da?", a: "• Sie sammeln die Wünsche der Bürger.<br>• Sie stellen Kandidaten für Wahlen auf.<br>• Sie bilden die Regierung oder kontrollieren sie (Opposition).<br>• Sie sind die Verbindung zwischen Volk und Staat.", color: "bg-purple-600" },
+            { cat: "Diskussion", title: "Engagement", q: "Partei beitreten: Ja oder Nein?", a: "👍 <b>Pro:</b> Man kann wirklich was verändern, lernt Leute kennen und versteht Politik besser.<br><br>👎 <b>Contra:</b> Es kostet extrem viel Zeit, viele Sitzungen sind langweilig und man muss ständig Kompromisse machen.", color: "bg-fuchsia-600" },
+            { cat: "Föderalismus", title: "Bundesländer", q: "Was machen die 16 Bundesländer?", a: "Nicht alles wird in Berlin entschieden! Die Länder kümmern sich um:<br>🏫 <b>Schule & Unis</b><br>👮 <b>Polizei</b><br>📺 <b>Medien & Kultur</b><br>Daher sind Lehrpläne in Bayern anders als in NRW.", color: "bg-orange-600" },
+            { cat: "System", title: "Föderalismus", q: "Vor- und Nachteile der Aufteilung", a: "✅ <b>Gut:</b> Macht ist verteilt (keine Diktatur), Politik ist näher am Ort.<br><br>❌ <b>Schlecht:</b> Es ist kompliziert, dauert länger und manchmal chaotisch (z.B. Schulwechsel in anderes Bundesland).", color: "bg-red-600" },
+            { cat: "Regierung", title: "Regierungsbildung", q: "Wie entsteht die Regierung?", a: "1. Wir wählen den <b>Bundestag</b>.<br>2. Parteien suchen Partner (<b>Koalition</b>), um über 50% zu haben.<br>3. Sie schreiben einen Vertrag.<br>4. Der Bundestag wählt den <b>Kanzler</b>.<br>5. Der Kanzler ernennt seine <b>Minister</b>.", color: "bg-teal-600" },
+            { cat: "Parlament", title: "Bundestag", q: "Aufbau des Bundestags", a: "• <b>Abgeordnete:</b> Die gewählten Politiker.<br>• <b>Fraktion:</b> Alle Abgeordneten einer Partei sitzen zusammen.<br>• <b>Ausschüsse:</b> Kleine Expertengruppen, wo die echte Arbeit an Gesetzen passiert (nicht im TV-Saal!).", color: "bg-cyan-600" },
+            { cat: "Exekutive", title: "Bundesregierung", q: "Wer regiert uns?", a: "<b>Bundeskanzler:</b> Der Chef. Er bestimmt die Richtung der Politik (Richtlinienkompetenz).<br><br><b>Minister:</b> Leiten ihre Bereiche (z.B. Finanzen, Umwelt) eigenständig.", color: "bg-emerald-600" },
+            { cat: "Gesetze", title: "Gesetzgebung", q: "Wie entsteht ein Gesetz?", a: "<b>1. Initiative:</b> Jemand hat eine Idee.<br><b>2. Beratung:</b> 3 Runden (Lesungen) im Bundestag.<br><b>3. Beschluss:</b> Abstimmung.<br><b>4. Bundesrat:</b> Länder müssen oft zustimmen.<br><b>5. Ausfertigung:</b> Bundespräsident unterschreibt.", color: "bg-violet-600" }
+        ];
+
+        const questions = [
+            { t: 'mc', q: "Was heißt 'Demokratie' übersetzt?", o: ["Herrschaft der Reichen", "Herrschaft des Volkes", "Herrschaft der Besten", "Herrschaft des Gesetzes"], c: 1, exp: "Griechisch: Demos = Volk, Kratie = Herrschaft." },
+            { t: 'mc', q: "Welches Prinzip gehört NICHT zu Deutschland?", o: ["Sozialstaat", "Bundesstaat", "Zentralstaat", "Rechtsstaat"], c: 2, exp: "Deutschland ist ein Bundesstaat (Föderalismus), kein Zentralstaat wie Frankreich." },
+            { t: 'text', q: "Nenne eine Aufgabe der Bundesländer.", sol: "Schule, Polizei oder Kultur", exp: "Bildung (Schule/Uni), Polizei und Kultur sind Ländersache." },
+            { t: 'mc', q: "Wer wählt den Bundeskanzler?", o: ["Das Volk direkt", "Der Bundespräsident", "Der Bundestag", "Die Landtage"], c: 2, exp: "Wir wählen den Bundestag, der Bundestag wählt den Kanzler." },
+            { t: 'mc', q: "Was ist eine 'Koalition'?", o: ["Ein Streit", "Ein Bündnis zum Regieren", "Die Opposition", "Eine neue Partei"], c: 1, exp: "Wenn eine Partei keine eigene Mehrheit hat, braucht sie Partner." },
+            { t: 'text', q: "Was macht die Opposition?", sol: "Kontrolle der Regierung", exp: "Sie kontrolliert die Regierung, kritisiert sie und zeigt Alternativen auf." },
+            { t: 'mc', q: "Wer unterschreibt Gesetze am Ende?", o: ["Bundeskanzler", "Bundesratspräsident", "Bundespräsident", "Verfassungsgericht"], c: 2, exp: "Der Bundespräsident prüft und unterschreibt ('Ausfertigung')." },
+            { t: 'mc', q: "Wo passiert die Facharbeit im Bundestag?", o: ["Im Plenum", "In den Ausschüssen", "In der Kantine", "Im Bundesrat"], c: 1, exp: "In den Fachausschüssen werden Gesetze im Detail bearbeitet." },
+            { t: 'mc', q: "Was ist das 'Ressortprinzip'?", o: ["Jeder Minister leitet seinen Bereich selbst", "Kanzler bestimmt alles", "Alle machen alles", "Länder bestimmen mit"], c: 0, exp: "Der Kanzler gibt die Linie vor, aber Minister leiten ihr Ressort eigenständig." },
+            { t: 'mc', q: "Wer sitzt im Bundesrat?", o: ["Vom Volk gewählte", "Vertreter der Landesregierungen", "Bürgermeister", "Richter"], c: 1, exp: "Im Bundesrat sitzen Vertreter der Landesregierungen der 16 Bundesländer." }
+        ];
+
+        // ================= LOGIK: TABS =================
+        
+        function setTab(tabName) {
+            const learnView = document.getElementById('view-learn');
+            const quizView = document.getElementById('view-quiz');
+            const navLearn = document.getElementById('nav-learn');
+            const navQuiz = document.getElementById('nav-quiz');
+            const badgeLearn = document.getElementById('badge-learn');
+            const badgeQuiz = document.getElementById('badge-quiz');
+
+            if (tabName === 'learn') {
+                learnView.classList.remove('hidden');
+                quizView.classList.add('hidden');
+                
+                // Styling
+                navLearn.classList.add('tab-active');
+                navLearn.classList.remove('tab-inactive');
+                navQuiz.classList.remove('tab-active');
+                navQuiz.classList.add('tab-inactive');
+                
+                badgeLearn.classList.remove('hidden');
+                badgeLearn.classList.add('flex');
+                badgeQuiz.classList.add('hidden');
+                badgeQuiz.classList.remove('flex');
+
+            } else {
+                learnView.classList.add('hidden');
+                quizView.classList.remove('hidden');
+                
+                // Styling
+                navQuiz.classList.add('tab-active');
+                navQuiz.classList.remove('tab-inactive');
+                navLearn.classList.remove('tab-active');
+                navLearn.classList.add('tab-inactive');
+
+                badgeLearn.classList.add('hidden');
+                badgeLearn.classList.remove('flex');
+                badgeQuiz.classList.remove('hidden');
+                badgeQuiz.classList.add('flex');
+            }
+        }
+
+        // ================= LOGIK: KARTEN (LERNEN) =================
+
+        let learnedCount = 0;
+
+        function initCards() {
+            const container = document.getElementById('cards-container');
+            document.getElementById('total-count').innerText = cards.length;
+            container.innerHTML = '';
+
+            cards.forEach((c, index) => {
+                const wrapper = document.createElement('div');
+                wrapper.id = `card-${index}`;
+                wrapper.className = "perspective-1000 group cursor-pointer";
+                wrapper.onclick = function() { flipCard(this); };
+
+                // HTML Struktur
+                wrapper.innerHTML = `
+                    <div class="card-stack transition-transform duration-500 transform-style-3d w-full shadow-xl rounded-2xl">
+                        <!-- VORDERSEITE -->
+                        <div class="card-face backface-hidden ${c.color} text-white rounded-2xl p-6 flex flex-col items-center justify-center text-center min-h-[280px]">
+                            <div class="bg-black/20 px-3 py-1 rounded-lg text-xs font-bold uppercase tracking-widest mb-4 text-white/80">${c.cat}</div>
+                            <h3 class="text-2xl font-extrabold leading-tight">${c.title}</h3>
+                            <p class="mt-4 font-medium text-white/90 text-lg">${c.q}</p>
+                            <div class="mt-auto pt-6 flex items-center gap-2 text-sm font-semibold opacity-75">
+                                <i data-lucide="touchpad" class="w-4 h-4"></i> Tippen zum Umdrehen
+                            </div>
+                        </div>
+
+                        <!-- RÜCKSEITE -->
+                        <div class="card-face backface-hidden rotate-y-180 bg-white text-slate-800 rounded-2xl border border-slate-200 flex flex-col overflow-hidden">
+                            <div class="bg-slate-50 p-3 border-b border-slate-100 flex justify-between items-center">
+                                <span class="text-xs font-bold text-slate-400 uppercase">Erklärung</span>
+                                <button onclick="event.stopPropagation(); markLearned(${index})" class="bg-green-100 hover:bg-green-200 text-green-700 px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1 transition">
+                                    <i data-lucide="check" class="w-3 h-3"></i> Verstanden
+                                </button>
+                            </div>
+                            <div class="p-6 flex items-center justify-center flex-1">
+                                <div class="text-lg leading-relaxed text-left w-full">
+                                    ${c.a}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                container.appendChild(wrapper);
+            });
+            lucide.createIcons();
+        }
+
+        function flipCard(element) {
+            const inner = element.querySelector('.card-stack');
+            inner.classList.toggle('rotate-y-180');
+        }
+
+        function markLearned(index) {
+            const card = document.getElementById(`card-${index}`);
+            // Animation: Nach rechts wischen und ausblenden
+            card.style.transform = "translateX(100%) rotate(10deg)";
+            card.style.opacity = "0";
+            card.style.transition = "all 0.5s ease";
+
+            setTimeout(() => {
+                card.style.display = "none"; // Layout entfernen
+                learnedCount++;
+                document.getElementById('learned-count').innerText = learnedCount;
+                
+                if (learnedCount === cards.length) {
+                    document.getElementById('learn-success').classList.remove('hidden');
+                    document.getElementById('learn-success').classList.add('flex');
+                }
+            }, 500);
+        }
+
+        function resetCards() {
+            learnedCount = 0;
+            document.getElementById('learned-count').innerText = 0;
+            document.getElementById('learn-success').classList.add('hidden');
+            document.getElementById('learn-success').classList.remove('flex');
+            initCards();
+        }
+
+        // ================= LOGIK: QUIZ =================
+
+        let qIndex = 0;
+        let score = 0;
+        let answerLocked = false;
+
+        function runQuiz() {
+            qIndex = 0;
+            score = 0;
+            answerLocked = false;
+            
+            document.getElementById('score-val').innerText = "0";
+            document.getElementById('quiz-start').classList.add('hidden');
+            document.getElementById('quiz-end').classList.add('hidden');
+            document.getElementById('quiz-question').classList.remove('hidden');
+            
+            loadQ();
+        }
+
+        function loadQ() {
+            answerLocked = false;
+            const data = questions[qIndex];
+            
+            // UI Update
+            document.getElementById('q-num').innerText = qIndex + 1;
+            document.getElementById('q-bar').style.width = `${((qIndex) / questions.length) * 100}%`;
+            document.getElementById('q-txt').innerText = data.q;
+            
+            // Reset Feedback
+            document.getElementById('q-feedback').classList.add('hidden');
+            
+            const optContainer = document.getElementById('q-options');
+            optContainer.innerHTML = '';
+
+            if (data.t === 'mc') {
+                data.o.forEach((optText, i) => {
+                    const btn = document.createElement('button');
+                    btn.className = "w-full text-left p-4 rounded-xl border-2 border-slate-100 bg-white hover:border-blue-200 transition font-medium text-slate-700 flex items-center gap-3";
+                    btn.innerHTML = `<div class="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-sm font-bold text-slate-500 shrink-0">${String.fromCharCode(65+i)}</div><span>${optText}</span>`;
+                    btn.onclick = () => checkMC(i, btn, data);
+                    optContainer.appendChild(btn);
+                });
+            } else {
+                // Text Frage
+                optContainer.innerHTML = `
+                    <textarea id="txt-in" class="w-full p-4 border-2 border-slate-200 rounded-xl focus:border-blue-500 outline-none min-h-[100px]" placeholder="Deine Antwort..."></textarea>
+                    <button onclick="checkText()" class="w-full bg-blue-600 text-white font-bold py-3 rounded-xl shadow-md mt-2">Prüfen</button>
+                `;
+            }
+        }
+
+        function checkMC(choice, btn, data) {
+            if (answerLocked) return;
+            answerLocked = true;
+
+            const isCorrect = (choice === data.c);
+            const fbIcon = document.getElementById('fb-icon');
+            const fbMsg = document.getElementById('fb-msg');
+            const fbBox = document.getElementById('q-feedback');
+
+            if (isCorrect) {
+                score++;
+                document.getElementById('score-val').innerText = score * 10;
+                btn.classList.add('border-green-500', 'bg-green-50');
+                fbIcon.innerHTML = '<i data-lucide="check" class="text-green-600"></i> <span class="text-green-700">Richtig!</span>';
+            } else {
+                btn.classList.add('border-red-500', 'bg-red-50');
+                fbIcon.innerHTML = '<i data-lucide="x" class="text-red-600"></i> <span class="text-red-700">Leider falsch</span>';
+            }
+            
+            fbMsg.innerText = data.exp;
+            fbBox.classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function checkText() {
+            if (answerLocked) return;
+            answerLocked = true;
+            
+            const data = questions[qIndex];
+            const userIn = document.getElementById('txt-in').value;
+            
+            const fbIcon = document.getElementById('fb-icon');
+            const fbMsg = document.getElementById('fb-msg');
+            const fbBox = document.getElementById('q-feedback');
+
+            // Bei Text gibt es "Selbstkontrolle"
+            fbIcon.innerHTML = '<i data-lucide="info" class="text-blue-600"></i> <span class="text-blue-700">Lösung</span>';
+            fbMsg.innerHTML = `
+                <div class="bg-blue-50 p-3 rounded-lg mb-2 border border-blue-100 font-medium text-blue-900">${data.sol}</div>
+                ${data.exp}
+                <div class="mt-4 flex gap-2 border-t border-slate-100 pt-3">
+                    <button onclick="rateText(false)" class="flex-1 py-2 bg-red-100 text-red-700 font-bold rounded-lg text-xs">Wusste ich nicht</button>
+                    <button onclick="rateText(true)" class="flex-1 py-2 bg-green-100 text-green-700 font-bold rounded-lg text-xs">Gewusst!</button>
+                </div>
+            `;
+            
+            // "Weiter" Button verstecken, wir brauchen erst die Bewertung
+            fbBox.querySelector('button[onclick="nextQ()"]').classList.add('hidden');
+            fbBox.classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function rateText(correct) {
+            if (correct) {
+                score++;
+                document.getElementById('score-val').innerText = score * 10;
+            }
+            // Jetzt Weiter-Button wieder zeigen
+            const fbBox = document.getElementById('q-feedback');
+            fbBox.querySelector('button[onclick="nextQ()"]').classList.remove('hidden');
+            // Bewertungsbuttons deaktivieren
+            const btns = fbBox.querySelectorAll('button[onclick^="rateText"]');
+            btns.forEach(b => { b.disabled = true; b.classList.add('opacity-50'); });
+        }
+
+        function nextQ() {
+            qIndex++;
+            if (qIndex < questions.length) {
+                loadQ();
+            } else {
+                showEnd();
+            }
+        }
+
+        function showEnd() {
+            document.getElementById('quiz-question').classList.add('hidden');
+            document.getElementById('quiz-end').classList.remove('hidden');
+            
+            const pct = Math.round((score / questions.length) * 100);
+            document.getElementById('end-score').innerText = pct + "%";
+            
+            const msg = document.getElementById('end-msg');
+            if (pct >= 90) msg.innerText = "Fantastisch! Du bist ein Profi.";
+            else if (pct >= 60) msg.innerText = "Gute Leistung!";
+            else msg.innerText = "Üb' lieber nochmal mit den Karten.";
+        }
+
+        // Init
+        initCards();
+
+    </script>
+</body>
+</html>
+
+
